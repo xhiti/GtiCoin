@@ -1,55 +1,148 @@
-# GtiCoin-Blockchain-Programming
-### GtiCoin Ecosystem Cryptocurrency
- 
- The project report will be post soon!
+# Aquila
 
-## Overview
-According to stackoverflow, Python is the fastest-growing major programming language today. React.js is the most loved web framework. And there's no doubt that blockchains and cryptocurrencies are on the cutting edge of modern technology.
+[![CI](https://github.com/xhiti/aquila/actions/workflows/ci.yml/badge.svg)](https://github.com/xhiti/aquila/actions/workflows/ci.yml)
+[![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12%20%7C%203.13-3776AB)](pyproject.toml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-## Main goals:
-1. Learn Python and Backend Web Development.
-2. Build a Blockchain and Cryptocurrency Project.
-3. Learn JavaScript, Frontend Web Development, React.js, and React Hooks.
+**Aquila (AQL)** is a small proof-of-work cryptocurrency built to show how a blockchain works end
+to end: signed transfers, mining with adjustable difficulty, nodes that gossip blocks and agree on
+the heaviest chain, and a web wallet to use it all.
 
-The main objective of this project is to build a blockchain and cryptocurrency. With a blockchain and cryptocurrency system as the main goal, we will go through a journey that starts with backend development using Python. Then, we will transaction to frontend web development with JavaScript, React.js, and React Hooks.
+![The Aquila web wallet](docs/screenshots/wallet.png)
 
-## What we do:
-- Get an introduction of the Python Fundamentals.
-- Begin building the Blockchain Application with Python.
-- Test the Application using Pytest.
-- Incorporate the crucial concept of Proof of Work into the Blockchain.
-- Enhance the application to prepare for networking.
-- Create the Blockchain network using Flask and Pub/Sub.
-- Integrate the Cryptocurrency, building Wallets, Keys, and Transactions.
-- Extend the network implementation with the cryptocurrency.
-- Transition from Python to JavaScript with a "From Python to JavaScript" introduction.
-- Establish frontend web development skills and begin coding with React.js.
-- Create the frontend portion for the blockchain portion of the system.
-- Complete the frontend by building a UI for the cryptocurrency portion of the system.
+> **Background.** This started in 2021 as *GtiCoin*, built by following David Joseph Katz's
+> [Udemy course](https://www.udemy.com/course/python-js-react-blockchain/) on building a
+> blockchain and cryptocurrency with Python, JavaScript and React. In 2026 it was renamed
+> Aquila and rewritten: a typed FastAPI node, a TypeScript wallet, and fixes for several flaws
+> in the original, including one that let anyone spend from any address. The 2021 version is
+> preserved as tag [`v1.0.0`](https://github.com/xhiti/aquila/tree/v1.0.0), and
+> [`CHANGELOG.md`](CHANGELOG.md) lists what changed and why.
 
-## What we learn:
-- How to build a blockchain and cryptocurrency system from scratch.
-- The fundamentals of python - data structures, object-oriented programming, modules, and more.
-- The ins and outs of hashing and sha256.
-- Encoding and decoding in utf-8.
-- Testing Python applications with pytest.
-- Python virtual environments.
-- The concept of proof of work, and how it pertains to mining blocks.
-- Conversion between hexadecimal to binary.
-- HTTP APIs and requests.
-- How to create APIs with Python Flask.
-- The publish/subscribe pattern to set up networks.
-- When to apply the concepts of serialization and deserialization.
-- Public/private keypairs and generating data signatures.
-- The fundamentals of JavaScript.
-- Frontend web development and how web applications are constructed.
-- The core concepts of React and React hooks.
-- How the React engine works under the hood, and how React applies hooks.
-- CORS - and how to get over the CORS error properly.
-- How to build a pagination system.
+## Features
 
-![Screenshot (3)](https://user-images.githubusercontent.com/51859550/131114254-e852a3c8-69e8-44d8-9877-f44a3ab74209.png)
+- **Real ownership.** Addresses are derived from secp256k1 public keys, and every transfer is
+  ECDSA-signed over canonical JSON. Only the key holder can spend, and nothing in a signed
+  transfer can be changed or replayed.
+- **Proof of work** with per-block difficulty adjustment towards a target block time.
+- **Consensus by total work.** Nodes adopt the valid chain that took the most work to build,
+  not merely the longest one.
+- **Peer-to-peer over HTTP.** Nodes announce blocks and transfers to each other, catch up when
+  they fall behind, and resolve forks, with no third-party service in between.
+- **Web wallet and explorer** in React and TypeScript: balance, sending with validation,
+  pending transfers, mining, and a paginated block explorer.
+- **Tested rules.** 123 tests cover every consensus rule, including one per attack the 2021
+  version allowed; an end-to-end check runs three real nodes in CI.
 
-### Full Credits to:
-https://www.udemy.com/course/python-js-react-blockchain/ (David Joseph Katz)
+## Quick start
 
+Requires Python 3.11+ and Node.js 20+.
+
+```bash
+git clone https://github.com/xhiti/aquila.git
+cd aquila
+python -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev]"
+
+# Terminal 1: a node on the dev network, with a few sample blocks
+aquila node --network dev --port 5000 --demo-data
+
+# Terminal 2: a second node that joins the first
+aquila node --network dev --port 5001 --wallet .aquila/second.pem --peer http://127.0.0.1:5000
+
+# Terminal 3: the web wallet, connected to the first node
+cd frontend && npm ci && npm run dev      # http://localhost:5173
+```
+
+Mine a block on either node and watch it appear on the other. The node's interactive API
+documentation is at <http://127.0.0.1:5000/docs>.
+
+```bash
+curl -X POST http://127.0.0.1:5001/api/mine
+curl http://127.0.0.1:5000/api/status
+```
+
+`make help` lists shortcuts for all of this (`make node`, `make peer`, `make wallet`).
+
+### Node options
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--port` / `--host` | `5000` / `127.0.0.1` | Where the API listens |
+| `--peer URL` | none | Join the network through this node (repeatable) |
+| `--network` | `main` | `main`, or `dev` for 1-second blocks and 1,000 AQL per new address |
+| `--wallet PATH` | `.aquila/wallet.pem` | The node's private key, created if missing |
+| `--public-url URL` | `http://HOST:PORT` | Address other nodes use to reach this one |
+| `--cors-origin ORIGIN` | `http://localhost:5173` | Web app allowed to call the API (repeatable) |
+| `--demo-data` | off | Mine a few blocks of sample transfers on start |
+
+The web wallet reads the node URL from `VITE_API_URL` (see `frontend/.env.example`).
+
+## How it works
+
+```text
+             ┌──────────────── node ─────────────────┐
+ web wallet ─┤ /api   wallet, send, mine, explorer   │
+             │ /p2p   chain, blocks, transfers, peers├──── other nodes
+             │                                       │
+             │ Blockchain  ── validated blocks,      │
+             │                balances, total work   │
+             │ Mempool     ── one pending transfer   │
+             │                per sender, validated  │
+             │ Wallet      ── secp256k1 key (PEM)    │
+             └───────────────────────────────────────┘
+```
+
+| Module | Responsibility |
+| --- | --- |
+| `params` | Consensus parameters: target block time, difficulty, reward, starting balance |
+| `crypto` | Canonical JSON, SHA-256, proof-of-work checks |
+| `wallet` | Keys, address derivation, signing and verification |
+| `transaction` | Transfers and rewards, and the rules each must satisfy on its own |
+| `block` | Headers, mining and difficulty adjustment |
+| `chain` | Validation against balances, the ledger, fork choice by total work |
+| `mempool` | Pending transfers, validated before they are admitted |
+| `node` | Sending, mining, gossip, sync and peers, thread-safe |
+| `api` | FastAPI app: `/api` for wallets, `/p2p` for nodes |
+| `network`, `cli` | HTTP transport between nodes; the `aquila` command |
+
+Every rule a block or transfer must satisfy, and how nodes stay in sync, is documented in
+[`docs/protocol.md`](docs/protocol.md).
+
+![The block explorer](docs/screenshots/explorer.png)
+
+## Project layout
+
+```text
+aquila/
+├── src/aquila/            the node (Python package)
+├── tests/                 123 tests: rules, attacks, gossip and sync, HTTP API, CLI
+├── scripts/e2e.py         three real nodes over HTTP, checked in CI
+├── frontend/              web wallet (React 19, TypeScript, Vite)
+├── docs/protocol.md       consensus rules and network protocol
+├── .github/workflows/     CI: lint, types, tests, end-to-end, wallet build
+├── pyproject.toml
+├── Makefile
+└── CHANGELOG.md
+```
+
+## Development
+
+```bash
+make install   # editable install with ruff, mypy and pytest
+make lint      # ruff and mypy (strict)
+make test      # pytest with coverage
+make e2e       # three real nodes: send, mine, agree
+cd frontend && npm run typecheck && npm test && npm run build
+```
+
+## Limitations
+
+Aquila is for learning. It has no transaction fees, no persistence across restarts (a node
+resyncs from its peers), and no authentication on the HTTP API, so anyone who can reach a node
+can spend from that node's wallet. Run nodes on a trusted network, and do not use the coin for
+anything of value. See [`docs/protocol.md`](docs/protocol.md#what-aquila-leaves-out).
+
+## License
+
+[MIT](LICENSE). The project began as coursework following David Joseph Katz's Udemy course;
+the 2026 code is a rewrite.
